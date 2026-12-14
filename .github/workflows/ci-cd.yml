@@ -78,3 +78,47 @@ jobs:
       - name: Publier l'image sur GHCR
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: docker push ghcr.io/youcef1542/taskmanager-cicd:${{ github.sha }}
+
+deploy:
+    needs: docker
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Connexion Azure avec OIDC
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Deployer sur Azure Container Apps
+        run: |
+          az extension add --name containerapp --upgrade
+          az containerapp update \
+            --name taskmanager-youcef1542 \
+            --resource-group rg-taskmanager-cicd \
+            --image ghcr.io/youcef1542/taskmanager-cicd:${{ github.sha }}
+
+      - name: Verifier le deploiement
+        run: |
+          URL=$(az containerapp show \
+            --name taskmanager-youcef1542 \
+            --resource-group rg-taskmanager-cicd \
+            --query "properties.configuration.ingress.fqdn" -o tsv)
+
+          for i in {1..18}; do
+            if curl -fsS "https://$URL/health" &&
+               curl -fsS "https://$URL/version"; then
+              echo "Application accessible sur Azure"
+              exit 0
+            fi
+            sleep 5
+          done
+
+          echo "Echec de la verification HTTP"
+          exit 1
