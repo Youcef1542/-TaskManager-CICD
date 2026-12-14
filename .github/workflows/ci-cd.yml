@@ -79,7 +79,7 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: docker push ghcr.io/youcef1542/taskmanager-cicd:${{ github.sha }}
 
-deploy:
+  deploy:
     needs: docker
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
